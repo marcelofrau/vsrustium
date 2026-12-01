@@ -59,12 +59,20 @@ pub enum Runtime {
 }
 
 impl Runtime {
+    /// The runtime next to the running executable (VSRustium.app ships bun in Contents/MacOS, the Windows archive
+    /// beside vsrustium.exe), else the one on PATH. Windows needs the `.exe`; `bun` alone names no file there.
+    fn executable_name(self) -> &'static str {
+        match (self, cfg!(windows)) {
+            (Runtime::Bun, false) => "bun",
+            (Runtime::Bun, true) => "bun.exe",
+            (Runtime::Node, false) => "node",
+            (Runtime::Node, true) => "node.exe",
+        }
+    }
+
     /// The runtime next to the running executable (VSRustium.app ships bun in Contents/MacOS), else the one on PATH.
     pub fn executable(self) -> PathBuf {
-        let name = match self {
-            Runtime::Bun => "bun",
-            Runtime::Node => "node",
-        };
+        let name = self.executable_name();
         let bundled = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join(name))).filter(|path| path.is_file());
         bundled.unwrap_or_else(|| PathBuf::from(name))
     }
@@ -354,4 +362,16 @@ fn unique() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
     NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Runtime;
+
+    #[test]
+    fn runtime_names_follow_the_os() {
+        let exe = cfg!(windows);
+        assert_eq!(Runtime::Bun.executable_name(), if exe { "bun.exe" } else { "bun" });
+        assert_eq!(Runtime::Node.executable_name(), if exe { "node.exe" } else { "node" });
+    }
 }

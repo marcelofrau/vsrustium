@@ -2,9 +2,9 @@
 // package.json, the extension host bundle, the upstream media the workbench reads,
 // the shipped built-in extensions (port/tools/shipped-files.ts, with port/patches/extensions-*.patch applied) with the
 // packages they and the host resolve, the licenses; and the update feed entries of port/notes.md "Update feed".
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { inertPackages, shippedBuiltins } from './shipped-files.ts';
 import { vscodeSrc } from './vscode-src.ts';
 
@@ -43,21 +43,23 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 	const visited = new Set<string>();
 	const copyPackage = (realPath: string) => {
 		const marker = '/node_modules/.pnpm/';
-		const at = realPath.indexOf(marker);
+		// pnpm's real paths use the host separator; the marker and the .pnpm links are always forward slashes.
+		const normalized = realPath.replaceAll('\\', '/');
+		const at = normalized.indexOf(marker);
 		if (at < 0) {
 			throw new Error(`not a pnpm package: ${realPath}`);
 		}
-		const entryId = realPath.slice(at + marker.length).split('/')[0];
+		const entryId = normalized.slice(at + marker.length).split('/')[0];
 		if (!copiedEntries.has(entryId)) {
-			const source = realPath.slice(0, at + marker.length) + entryId;
+			const source = normalized.slice(0, at + marker.length) + entryId;
 			copiedEntries.set(entryId, source);
 			// build/lib/copilot.ts: ripgrep-universal ships the target's binary only.
-			const otherPlatform = new RegExp(`/@vscode/ripgrep-universal/bin/(?!${platform}-${arch}(/|$))`);
+			const otherPlatform = new RegExp(`[\\\\/]@vscode[\\\\/]ripgrep-universal[\\\\/]bin[\\\\/](?!${platform}-${arch}([\\\\/]|$))`);
 			// build/.moduleignore: of a native module's build only build/Release/*.node ships, not node-gyp's object files.
-			const gypIntermediates = /\/build\/Release\/(obj\.target|\.deps)(\/|$)/;
+			const gypIntermediates = /[\\/]build[\\/]Release[\\/](obj\.target|\.deps)([\\/]|$)/;
 			cpSync(source, join(app, 'node_modules/.pnpm', entryId), { recursive: true, verbatimSymlinks: true, filter: source => !otherPlatform.test(source) && !gypIntermediates.test(source) });
 		}
-		return join(app, 'node_modules/.pnpm', realPath.slice(at + marker.length));
+		return join(app, 'node_modules/.pnpm', normalized.slice(at + marker.length));
 	};
 	// Copies the dependencies of the package at `dir` (a real path) transitively; returns name -> copied path.
 	const copyDependencies = (dir: string, names: string[]) => {
@@ -80,7 +82,7 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 		return copied;
 	};
 
-	const skipped = /(^|\/)(src|test|tests|node_modules|\.vscode)(\/|$)|\.(ts|map)$/;
+	const skipped = /(^|[\\/])(src|test|tests|node_modules|\.vscode)([\\/]|$)|\.(ts|map)$/;
 	for (const extension of shippedBuiltins(extensionsDir)) {
 		const target = join(app, 'extensions', basename(extension));
 		cpSync(extension, target, { recursive: true, filter: source => !skipped.test(relative(extension, source)) });
@@ -122,8 +124,30 @@ export async function copyAppFiles(app: string, extensionsDir: string, platform:
 	writeFileSync(join(app, 'ThirdPartyNotices.txt'), notices);
 	cpSync(join(root, 'LICENSE.txt'), join(app, 'LICENSE.txt'));
 
-	// A pnpm entry links its dev and peer dependencies too; the ones not copied would dangle.
-	const dangling = (await Bun.$`find ${app} -type l ${['!', '-exec', 'test', '-e', '{}', ';', '-print', '-delete']}`.text()).split('\n').filter(Boolean);
+	// A pnpm entry links its dev and peer dependencies too; the ones not copied would dangle. Walk instead of
+	// `find -type l`: Windows' find.exe is System32's text searcher, not Git Bash's, when Bun runs a shell there.
+	// Resolve the link by hand: Node's cpSync makes a file symlink for a directory on Windows, which existsSync
+	// cannot follow, so checking the link itself would delete valid links to copied packages.
+	const dangling: string[] = [];
+	const repairLinks = (dir: string) => {
+		for (const entry of readdirSync(dir, { withFileTypes: true })) {
+			const path = join(dir, entry.name);
+			if (entry.isSymbolicLink()) {
+				const link = readlinkSync(path);
+				const target = resolve(dir, link);
+				if (!existsSync(target)) {
+					rmSync(path, { force: true });
+					dangling.push(path);
+				} else if (process.platform === 'win32' && statSync(target).isDirectory()) {
+					rmSync(path, { force: true });
+					symlinkSync(link, path, 'dir');
+				}
+			} else if (entry.isDirectory()) {
+				repairLinks(path);
+			}
+		}
+	};
+	repairLinks(app);
 	console.log(`removed ${dangling.length} links to packages that are not shipped`);
 	return copiedEntries;
 }
