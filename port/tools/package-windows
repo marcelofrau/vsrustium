@@ -1,0 +1,62 @@
+#!/usr/bin/env bun
+// Packages the Windows build as VS Code's Windows archive lays it out: a `VSCode-win32-<arch>`-style folder with
+// `<applicationName>.exe`, `bun.exe`, `bin\<applicationName>.cmd` from upstream's resources/win32/bin/code.cmd, and
+// the app files in `resources/app` (port/tools/app-files.ts; product.rs BUNDLED_APP). The native modules come from
+// the runner's pnpm install, already built for Windows. Writes VSRustium-<version>-win32-<arch>.zip and the update
+// feed entries of port/notes.md "Update feed" next to the folder. Run on Windows after `cargo build --release -p app`
+// and port/tools/build-exthost:
+//   port/tools/package-windows    env VSCODE_GPUI_EXTENSIONS (default the VS Code tree's extensions),
+//   OUT (default <target dir>/VSRustium-win32-<arch>), VERSION, PRERELEASE=1, TAG, PRODUCT as package-linux.
+import { cpSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { buildProduct, copyAppFiles, writeFeedEntries } from './app-files.ts';
+import { vscodeSrc } from './vscode-src.ts';
+
+if (process.platform !== 'win32') {
+	throw new Error('package-windows runs on Windows (.github/workflows/windows-release.yml)');
+}
+const platform = 'win32';
+const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
+const targetDir = process.env.CARGO_TARGET_DIR ?? join(process.cwd(), 'native/target');
+const out = process.env.OUT ?? join(targetDir, `VSRustium-${platform}-${arch}`);
+const extensionsDir = process.env.VSCODE_GPUI_EXTENSIONS ?? join(vscodeSrc, 'extensions');
+const product = await buildProduct();
+const name = product.applicationName;
+
+rmSync(out, { recursive: true, force: true });
+const app = join(out, 'resources/app');
+mkdirSync(app, { recursive: true });
+cpSync(join(targetDir, 'release/vsrustium.exe'), join(out, `${name}.exe`));
+// Scoop's bun.exe on PATH is a 136 KB shim that reads a file beside itself and fails once moved into the zip.
+const bunFromPath = realpathSync(Bun.which('bun')!);
+const bunBinary = basename(dirname(bunFromPath)).toLowerCase() === 'shims'
+	? join(dirname(dirname(bunFromPath)), 'apps', 'bun', 'current', 'bun.exe')
+	: bunFromPath;
+cpSync(bunBinary, join(out, 'bun.exe'));
+// code.cmd runs the binary as Electron's node with out/cli.js as argv[1]; cli.rs drops the first two arguments.
+const shellCommand = readFileSync(join(vscodeSrc, 'resources/win32/bin/code.cmd'), 'utf8').replaceAll('@@NAME@@', name);
+mkdirSync(join(out, 'bin'));
+writeFileSync(join(out, 'bin', `${name}.cmd`), shellCommand);
+writeFileSync(join(app, 'product.json'), JSON.stringify(product, null, '\t'));
+await copyAppFiles(app, extensionsDir, platform, arch);
+
+const archive = join(dirname(out), `VSRustium-${product.version}-${platform}-${arch}.zip`);
+rmSync(archive, { force: true });
+// PowerShell's Compress-Archive keeps the archive's top folder, as VS Code's win32 archive does; Git Bash's tar
+// writes zip with bsdtar on macOS only, and 7z is not on the runner.
+const zip = Bun.spawnSync({
+	cmd: [
+		'powershell.exe',
+		'-NoProfile',
+		'-NonInteractive',
+		'-Command',
+		`Compress-Archive -LiteralPath '${join(dirname(out), basename(out))}' -DestinationPath '${archive}' -Force`,
+	],
+	stdout: 'inherit',
+	stderr: 'inherit',
+});
+if (zip.exitCode !== 0) {
+	throw new Error(`Compress-Archive exited ${zip.exitCode}`);
+}
+await writeFeedEntries(archive, product, platform, arch);
+console.log(`${out}: ${basename(archive)}`);
