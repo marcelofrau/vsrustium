@@ -1,5 +1,10 @@
 name: Setup
 description: Toolchains, VS Code 1.148.0 in upstream/ (installed, compiled, built-in extensions fetched) and the extension host bundle, as the Studio's reference checkout has them.
+inputs:
+  upstream-cache:
+    description: Restore and save the upstream cache. Off for Windows packaging, where the cache loses pnpm's directory links and copyAppFiles needs them.
+    required: false
+    default: 'true'
 
 runs:
   using: composite
@@ -41,6 +46,7 @@ runs:
         save-if: ${{ github.ref == 'refs/heads/main' }}
     # port/patches apply in build-exthost, after this cache, so the key has only what the install and compile read.
     - id: upstream
+      if: inputs.upstream-cache == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: upstream
@@ -58,7 +64,7 @@ runs:
         VSCODE_SKIP_NODE_VERSION_CHECK=1 npx -y pnpm@12.16.0 install
         npx -y pnpm@12.16.0 run compile
     # Saved here, not in a post step, so a failing test run later in the job still keeps it.
-    - if: steps.upstream.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+    - if: inputs.upstream-cache == 'true' && steps.upstream.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: upstream

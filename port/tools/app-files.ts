@@ -215,10 +215,21 @@ export async function writeFeedEntries(archive: string, product: { version: stri
 }
 
 function resolvePackage(name: string, from: string): string | undefined {
-	for (let dir = realpathSync(from); ; dir = dirname(dir)) {
+	let start: string;
+	// A cached Windows node_modules can hold a link whose target was not restored; Node reports EPERM, not ENOENT.
+	try {
+		start = realpathSync(from);
+	} catch {
+		return undefined;
+	}
+	for (let dir = start; ; dir = dirname(dir)) {
 		const candidate = join(dir, 'node_modules', name);
 		if (existsSync(join(candidate, 'package.json'))) {
-			return realpathSync(candidate);
+			try {
+				return realpathSync(candidate);
+			} catch {
+				return undefined;
+			}
 		}
 		if (dir === dirname(dir)) {
 			return undefined;

@@ -38,7 +38,10 @@ jobs:
       - if: runner.os == 'Windows'
         run: git config --global core.autocrlf false && git config --global core.longpaths true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The cached Windows upstream loses pnpm's directory links; packaging copies them, so install fresh.
       - uses: ./.github/actions/setup
+        with:
+          upstream-cache: 'false'
       - name: Version and release tag
         id: version
         run: |
