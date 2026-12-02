@@ -28,29 +28,30 @@ Builds for macOS and Linux; Windows is in progress.
 
 Opening the VS Code 1.148.0 source (21,627 files) with warm caches, median of 5 runs:
 
-| | VSRustium | VS Code 1.148.0 |
-|---|---|---|
-| Window with the folder | **0.66 s** | 0.67 s |
-| Ready (CPU settled) | **2.9 s** | 5.1 s |
-| Peak memory (footprint, all processes) | **488 MiB** | 1042 MiB |
-| Peak memory (RSS, all processes) | **755 MiB** | 1753 MiB |
-| Memory at 90 s (footprint, all processes) | **223 MiB** | 584 MiB |
-| CPU time until ready | **2.4 s** | 7.8 s |
-| Idle CPU, 60 to 90 s after launch | 0.5 % of a core | **0.2 %** of a core |
-| Quit | **0.13 s** | 0.23 s |
+| | VSRustium | VS Code 1.148.0 | Zed 1.30.2 |
+|---|---|---|---|
+| Window with the folder | **0.66 s** | 0.67 s | - |
+| Ready (CPU settled) | **2.9 s** | 5.1 s | - |
+| Peak memory (footprint, all processes) | 488 MiB | 1042 MiB | **378 MiB** |
+| Peak memory (RSS, all processes) | 755 MiB | 1753 MiB | **560 MiB** |
+| Memory at 90 s (footprint, all processes) | **223 MiB** | 584 MiB | 225 MiB |
+| CPU time until ready | **2.4 s** | 7.8 s | - |
+| Idle CPU, 60 to 90 s after launch | 0.5 % of a core | **0.2 %** of a core | - |
+| Quit | **0.13 s** | 0.23 s | - |
 
-Release builds of both with default settings and the same built-in extensions, AI features off in VS Code (VSRustium leaves them out), on a Mac Studio (M1 Max, 32 GB, macOS 27). Both are measured from outside the same way: [`port/tools/bench`](port/tools/bench) runs it, and [port/results/benchmark.md](port/results/benchmark.md) has the method, the raw samples and the command.
+Release builds of both with default settings and the same built-in extensions, AI features off in VS Code (VSRustium leaves them out), on a Mac Studio (M1 Max, 32 GB, macOS 27). Both are measured from outside the same way: [`port/tools/bench`](port/tools/bench) runs it, and [port/results/benchmark.md](port/results/benchmark.md) has the method, the raw samples and the command. Zed's column comes from a later run of the same tool with all three apps, AI features, updates and telemetry off in Zed, where VSRustium measured 489, 752 and 222 MiB; its times wait for a run on a quiet machine (`port/notes.md`, "Benchmarks").
 
 ## Coverage
 
 <!-- coverage:start -->
-**435 of the 435 parts of VS Code 1.148.0 the port covers match upstream 1:1 (100%).** 155 more are left out on purpose. A part is one upstream folder: a feature, a service or a built-in extension, counted from [port/ledger.md](port/ledger.md).
+**465 of 550 items done (84%).** 435 of the 435 parts of VS Code 1.148.0 the port covers match upstream 1:1. 85 work items are still open: 7 for Linux, 35 for Windows, 43 for the VS Code 1.148.0 uplift. 155 more parts are left out on purpose. A part is one upstream folder: a feature, a service or a built-in extension; a work item is one row of a milestone's work (Linux, Windows, the uplift). Both are counted from [port/ledger.md](port/ledger.md).
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"pie1": "#2da44e", "pie2": "#d4a72c", "pie3": "#8c959f", "pieStrokeColor": "#ffffff", "pieOuterStrokeColor": "#ffffff", "pieSectionTextColor": "#ffffff", "pieLegendTextColor": "#8c959f", "pieTitleTextColor": "#8c959f"}}}%%
+%%{init: {"theme": "base", "themeVariables": {"pie1": "#2da44e", "pie2": "#d4a72c", "pie3": "#cf222e", "pie4": "#8c959f", "pieStrokeColor": "#ffffff", "pieOuterStrokeColor": "#ffffff", "pieSectionTextColor": "#ffffff", "pieLegendTextColor": "#8c959f", "pieTitleTextColor": "#8c959f"}}}%%
 pie showData
     "Matches VS Code 1:1" : 435
     "Works, with open gaps" : 0
+    "Work items still open" : 85
     "Left out on purpose" : 155
 ```
 
@@ -74,6 +75,12 @@ pie showData
 
 "Matches 1:1" means upstream's tests or a named check against VS Code pass. No part works with open gaps.
 
+| Milestone work | Done | Open | Progress |
+|---|---:|---:|---|
+| M21 uplift | 11 | 43 | `████░░░░░░░░░░░░░░░░` 20% |
+| M24 Windows | 1 | 35 | `░░░░░░░░░░░░░░░░░░░░` 2% |
+| M23 Linux | 18 | 7 | `██████████████░░░░░░` 72% |
+
 </details>
 <!-- coverage:end -->
 
@@ -81,16 +88,17 @@ Left out on purpose: AI features, Microsoft services, telemetry, remote and tunn
 
 ## Cost
 
-The port was written by AI agents in 441 sessions, coordinators and their subagents, from 2026-11-23 to 2026-12-01: 120,498 model calls, 15.9 billion tokens.
+The port was written by AI agents in 462 sessions, coordinators and their subagents, from 2026-11-23 to 2026-12-02: 124,700 model calls, 16.3 billion tokens.
 
 | Model | Calls | Input | Cache read | Cache write | Output | Cost |
 |---|---:|---:|---:|---:|---:|---:|
-| Claude Opus 5.5 | 115,979 | 0.24 M | 14,673 M | 957 M | 58.3 M | $8,887 |
-| Claude Haiku 5.5 | 2,988 | 80.5 M | 0 | 0 | 7.7 M | $19 |
+| Claude Opus 5.5 | 119,917 | 0.25 M | 15,032 M | 982 M | 60.1 M | $9,119 |
+| Claude Fable 5.2 | 227 | 0.0005 M | 49.7 M | 2.4 M | 0.2 M | $42 |
+| Claude Haiku 5.5 | 3,025 | 83.4 M | 0 | 0 | 8.0 M | $20 |
 | GPT-6 Luna | 1,531 | 4.2 M | 123.7 M | 0 | 0.6 M | $2 |
-| **All** | **120,498** | **85 M** | **14,797 M** | **957 M** | **66.5 M** | **$8,908** |
+| **All** | **124,700** | **88 M** | **15,206 M** | **984 M** | **68.7 M** | **$9,183** |
 
-Counted from the agent session logs, each call once; cost at OpenRouter list prices per token type, long-prompt tiers included. Prompt caching does most of the saving: the 14.8 billion cache-read tokens cost $2,936, at full input price they would cost $58,700.
+Counted from the agent session logs, each call once; cost at OpenRouter list prices per token type, long-prompt tiers included. Prompt caching does most of the saving: the 15.2 billion cache-read tokens cost $3,018, at full input price they would cost $60,500.
 
 ## Download
 
@@ -102,17 +110,18 @@ Counted from the agent session logs, each call once; cost at OpenRouter list pri
 
 ## Build
 
-Rust (stable), [Bun](https://bun.sh) 1.4.5 and Node.js 24:
+Rust (stable) with [cargo-gc](https://cargo-gc.leostera.dev) 0.2.0, [Bun](https://bun.sh) 1.4.5, Node.js 24 and [Zig](https://ziglang.org) 0.17 (it builds the terminal's libghostty-vt):
 
 ```sh
 git clone --branch 1.148.0 --depth 1 https://github.com/microsoft/vscode upstream
 (cd upstream && npx -y pnpm@12.16.0 install && npx -y pnpm@12.16.0 run compile)
+cargo install cargo-gc --version 0.2.0 --locked
 bun port/tools/build-exthost
-(cd native && cargo build --release -p app)
+(cd native && cargo gc build --release -p app)
 native/target/release/vsrustium
 ```
 
-[CI](.github/workflows/ci.yml) runs the ledger, README coverage and license checks, and `cargo test --workspace` on macOS arm64, Linux x64 and arm64, and Windows x64 and arm64, on every push to main and pull request.
+[CI](.github/workflows/ci.yml) runs the ledger, README coverage and license checks, and `cargo test --workspace` on macOS arm64 and Linux x64 and arm64, on every push to main and pull request. Windows runs by hand in [windows.yml](.github/workflows/windows.yml) while it is paused.
 
 `port/tools/package-app` (macOS) and `port/tools/package-linux` make the release app. How the work is tracked and checked: [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md).
 

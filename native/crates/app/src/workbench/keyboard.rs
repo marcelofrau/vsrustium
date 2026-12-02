@@ -413,8 +413,8 @@ impl Workbench {
         context.insert("updateState".into(), json!(self.update_state.type_name()));
         // update.ts MAJOR_MINOR_UPDATE_AVAILABLE, set while an update is ready.
         if let crate::update::State::Ready { update, .. } = &self.update_state {
-            let current = crate::product::get("version").as_str().unwrap_or_default();
-            context.insert("majorMinorUpdateAvailable".into(), json!(super::update::is_major_minor_update(current, &update.product_version)));
+            let current = crate::product::display_version();
+            context.insert("majorMinorUpdateAvailable".into(), json!(super::update::is_major_minor_update(&current, &update.product_version)));
         }
         // contextkeys.ts ProductQualityContext.
         context.insert("productQualityType".into(), json!(crate::product::quality().unwrap_or_default()));
@@ -689,9 +689,11 @@ impl Workbench {
                 Some(key) => key.to_string(),
                 None => return Outcome::error("setContext needs a key"),
             };
-            workbench.context_keys.insert(key, stringify_uris(args.next().unwrap_or(Value::Null)));
-            // contextKeyService.ts fires `onDidChangeContext`: menus with `when` clauses update.
-            cx.notify();
+            let value = stringify_uris(args.next().unwrap_or(Value::Null));
+            // contextKeyService.ts `setValue` fires `onDidChangeContext` only for a value not `equals` the old one: menus and views with `when` clauses update.
+            if workbench.context_keys.insert(key, value.clone()).as_ref() != Some(&value) {
+                cx.notify();
+            }
             Outcome::done()
         });
         // contextKeyService.ts `getContextKeyInfo`: the reference's RawContextKey.all() (port/tools/ref-commands).

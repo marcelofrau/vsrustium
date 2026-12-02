@@ -21,6 +21,8 @@ mod codicons;
 // wu's gpui_platform `current_headless_renderer` is Metal only, None elsewhere.
 #[cfg(all(test, target_os = "macos"))]
 mod corner_lab;
+#[cfg(test)]
+mod retained_check;
 mod command_palette;
 mod commands;
 mod custom_tree;
@@ -213,7 +215,7 @@ fn main() -> anyhow::Result<()> {
         std::process::exit(cli::main(args, &user_data, &working_dir, &app_root));
     }
     if args.iter().any(|arg| arg == "--version" || arg == "-v") {
-        println!("{}", argv::build_version_message(product::get("version").as_str(), product::get("commit").as_str()));
+        println!("{}", cli::version_message());
         return Ok(());
     }
     let socket = launch::socket_path(&user_data);
@@ -228,7 +230,7 @@ fn main() -> anyhow::Result<()> {
     let screenshot = flag_value("--screenshot").map(PathBuf::from);
     let screenshot_input = flag_value("--screenshot-input").unwrap_or_default();
     // Typed before the capture, as port/tools/ref-screenshot types KEYS into the reference.
-    let screenshot_keys: Vec<Keystroke> = flag_value("--screenshot-keys").unwrap_or_default().split_whitespace().map(Keystroke::parse).collect::<Result<_, _>>()?;
+    let screenshot_keys: Vec<Keystroke> = flag_value("--screenshot-keys").unwrap_or_default().split_whitespace().map(parse_keystroke).collect::<Result<_, _>>()?;
     // argvHelper.ts `parseMainProcessArgv`: an invalid `--goto` ends the start.
     let parsed = match argv::parse_and_validate(&args[1..]) {
         Ok((parsed, _)) => parsed,
@@ -841,14 +843,32 @@ fn run_extension_host(
 }
 
 /// package.json `version`, with `-<quality>` on a build that is not stable (`insider`), as gulpfile.vscode.ts writes it.
-static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| match product::quality() {
-    Some(quality) if quality != "stable" => format!("1.148.0-{quality}"),
-    _ => "1.148.0".to_owned(),
-});
+static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| version_for_quality(product::quality()));
+
+fn version_for_quality(quality: Option<&str>) -> String {
+    match quality {
+        Some(quality) if quality != "stable" => format!("1.148.0-{quality}"),
+        _ => "1.148.0".to_owned(),
+    }
+}
 
 const ACTIVATED_PREFIX: &str = "eager extensions activated: ";
 const HANDSHAKE_PREFIX: &str = "handshake done, pid ";
 const EXITED_LINE: &str = "extension host exited";
+
+/// The OS whose key conventions gpui-fast's keystroke parsing and printing take, before an `App` exists.
+fn host_os() -> gpui::OperatingSystem {
+    match () {
+        _ if cfg!(target_os = "macos") => gpui::OperatingSystem::Mac,
+        _ if cfg!(target_os = "windows") => gpui::OperatingSystem::Windows,
+        _ => gpui::OperatingSystem::Linux,
+    }
+}
+
+/// Wu's `Keystroke::parse`, which took `secondary-` as cmd on macOS and ctrl elsewhere.
+fn parse_keystroke(source: &str) -> Result<Keystroke, gpui::InvalidKeystrokeError> {
+    Keystroke::parse_with_os(source, host_os())
+}
 
 /// A step of `--screenshot-input`: `right X Y` (a right click), `move X Y` or `key KEYSTROKE`, in window points.
 fn screenshot_step(step: &str) -> anyhow::Result<gpui::PlatformInput> {
@@ -858,7 +878,7 @@ fn screenshot_step(step: &str) -> anyhow::Result<gpui::PlatformInput> {
     Ok(match parts[0] {
         "right" => gpui::PlatformInput::MouseDown(gpui::MouseDownEvent { button: gpui::MouseButton::Right, position: position()?, modifiers, click_count: 1, first_mouse: false }),
         "move" => gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent { position: position()?, pressed_button: None, modifiers }),
-        "key" => gpui::PlatformInput::KeyDown(gpui::KeyDownEvent { keystroke: gpui::Keystroke::parse(parts.get(1).context("no key")?)?, is_held: false, prefer_character_input: false }),
+        "key" => gpui::PlatformInput::KeyDown(gpui::KeyDownEvent { keystroke: parse_keystroke(parts.get(1).context("no key")?)?, is_held: false, prefer_character_input: false }),
         other => anyhow::bail!("unknown step {other}"),
     })
 }
@@ -872,7 +892,7 @@ fn save_screenshot(window: &Window, path: &std::path::Path) -> anyhow::Result<()
 
 #[cfg(not(feature = "screenshot"))]
 fn save_screenshot(_window: &Window, _path: &std::path::Path) -> anyhow::Result<()> {
-    anyhow::bail!("built without the screenshot feature: cargo build --features screenshot")
+    anyhow::bail!("built without the screenshot feature: cargo gc build --features screenshot")
 }
 
 /// The color theme setting for the host scheme (`getColorThemeSettingId`); a theme no extension contributes falls back to the default, as ThemeService does.

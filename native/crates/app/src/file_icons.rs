@@ -300,14 +300,6 @@ struct Glyph {
     color: Rgba,
 }
 
-impl IntoElement for Glyph {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Glyph {
     type RequestLayoutState = LayoutId;
     type PrepaintState = ();

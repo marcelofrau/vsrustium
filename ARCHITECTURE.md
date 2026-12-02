@@ -53,7 +53,7 @@ Extensions start more processes (git, language servers). Those are children of t
 
 **Invariant:** `config`, `diff`, `files`, `pixeldiff`, `search`, `storage` and `textmate` contain no `unsafe` code. `#![forbid(unsafe_code)]` at each crate root enforces it. See [docs/memory-safety.md](docs/memory-safety.md).
 
-GPUI comes from the Wu fork, pinned by commit in `native/Cargo.toml`. The GPUI crates the port changes are copies in `native/vendor/wu` (`native/vendor/README.md`). Do not edit `native/vendor` for a feature: a change there is a change to the framework, and `git log -p native/vendor` must show only such changes.
+GPUI comes from gpui-fast, a Zed GPUI fork with Retained Mode (a frame redraws only the views that called `cx.notify()`), pinned by commit in `native/Cargo.toml`. The GPUI crates the port changes are copies in `native/vendor/gpui-fast` (`native/vendor/README.md`). Retained Mode keeps a view's last frame until it notifies, so a change to what a view draws must notify it; a value measured in paint and read by the next render draws again through `part_view::redraw_after_frame` (`port/notes.md`, "GPUI on gpui-fast"). Do not edit `native/vendor` for a feature: a change there is a change to the framework, and `git log -p native/vendor` must show only such changes.
 
 ### Layers inside `app`
 
@@ -154,7 +154,7 @@ All user data is under `~/.vsrustium` (`--user-data-dir` changes it), in upstrea
 
 ## Terminal, webviews, updates
 
-- Terminal. `app/src/terminal.rs::TerminalInstance` is one terminal: a pty and a screen. The screen model is the `alacritty_terminal` crate in the role of xterm.js. Shell integration, links and history are in `app/src/terminal`. The view is `app/src/workbench/terminal_view.rs`.
+- Terminal. `app/src/terminal.rs::TerminalInstance` is one terminal: a pty and a screen. The screen model is libghostty-vt in the role of xterm.js, behind `ghostty_vt::Term`. Shell integration, links and history are in `app/src/terminal`. The view is `app/src/workbench/terminal_view.rs`.
 - Webviews. `app/src/webview.rs` holds the host page protocol and the resource serving that all platforms share (`app/src/webview.rs::Resources`). The native view, a `Native` per OS, is `app/src/webview/macos.rs` (WKWebView), `app/src/webview/linux.rs` (WebKitGTK) or `app/src/webview/windows.rs` (WebView2). A webview is a native child view placed over the GPUI window. GPUI does not draw it.
 - Updates. `app/src/update.rs` follows upstream's update service against the port's own feed (`port/notes.md`, "Update feed"). `port/tools/update-check` tests the whole path.
 
@@ -182,9 +182,9 @@ The tools in `port/tools` each start with a header that states their use. The ma
 ## Build, packaging, release
 
 - Build inputs. The build needs the upstream checkout: `native/vscode_src.rs` resolves it for the build scripts. `app/build.rs` makes the NLS index from upstream's `localize` calls and renders the Dock icons. A few modules embed upstream files, and tests read upstream fixtures. A binary outside a package also reads the checkout at run time as its app root: `product.json`, icons and the built-in extensions.
-- Build order. Compile upstream once, run `bun port/tools/build-exthost`, then `cargo build --release -p app`. `README.md` has the commands. The debug profile builds dependencies with optimization and the port's crates without (`native/Cargo.toml`).
+- Build order. Compile upstream once, run `bun port/tools/build-exthost`, then `cargo gc build --release -p app`. `README.md` has the commands. The debug profile builds dependencies with optimization and the port's crates without (`native/Cargo.toml`).
 - Packaging. `port/tools/package-app` makes the signed macOS app and its update files. `port/tools/package-linux` makes the Linux archive. `port/tools/app-files.ts` lists the files a package ships.
-- CI. `.github/workflows/ci.yml` runs the repository checks and every crate's tests on macOS, Linux and Windows for each push to `main` and each pull request. `.github/workflows/linux.yml` and `.github/workflows/windows.yml` build a package by hand. A release is a manual step.
+- CI. `.github/workflows/ci.yml` runs the repository checks and every crate's tests on macOS and Linux for each push to `main` and each pull request (Windows, paused, by hand in `windows.yml`). `.github/workflows/linux.yml` and `.github/workflows/windows.yml` build a package by hand. A release is a manual step.
 
 ## Cross-cutting rules
 
@@ -198,4 +198,4 @@ The tools in `port/tools` each start with a header that states their use. The ma
 
 ## In flight
 
-Work on other branches that this file does not describe yet: GPUI moves from the Wu fork (`native/vendor/wu`) to gpui-fast (ledger M26). The terminal backend moves from `alacritty_terminal` to libghostty-vt. Views get drag and drop between containers. Other sessions fix the Windows (M24) and Linux (M23) test suites.
+Work on other branches that this file does not describe yet: Views get drag and drop between containers. Other sessions fix the Windows (M24) and Linux (M23) test suites.

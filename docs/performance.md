@@ -2,7 +2,7 @@
 
 "Fast" is a property the project checks, not a hope. This file has the budgets the port holds today, the rules that keep hot paths fast, how to measure, and the gates that fail on a regression. [ARCHITECTURE.md](../ARCHITECTURE.md) has the map of the code.
 
-The targets are two editors. VS Code 1.148.0 is the floor: the port must not be worse on a budget, and one budget is ([idle CPU](#whole-app-measured-from-outside)). Zed is the bar for a native editor: the port must be at the same level or better. That comparison has no measurement yet ([Zed](#zed)).
+The targets are two editors. VS Code 1.148.0 is the floor: the port must not be worse on a budget, and one budget is ([idle CPU](#whole-app-measured-from-outside)). Zed is the bar for a native editor: the port must be at the same level or better. The port is behind Zed on peak memory and RSS ([Zed](#zed)).
 
 ## Budgets
 
@@ -41,12 +41,9 @@ Terminal throughput, terminal typing latency, time to open a large file, search 
 
 ### Zed
 
-There is no measurement against Zed. Two things are missing:
+Zed 1.30.2 is installed on the Studio (`/Applications/Zed.app`), and `port/tools/bench` runs it with its own arguments through `port/tools/bench-zed`. The first run, with the numbers, the definitions for Zed and the command, is in `port/notes.md` ("Benchmarks", Zed comparison). In that run the port is level with Zed on footprint at 90 s and idle CPU, ahead on CPU until ready and quit, and behind on peak footprint (489 against 378 MiB) and RSS (752 against 560 MiB peak, 363 against 270 MiB at 90 s).
 
-- `port/tools/bench` gives each app VS Code's arguments (`--disable-workspace-trust`, `--extensions-dir`). Zed does not take them, so the tool needs the arguments per app.
-- Zed is not installed on the machine that runs the benchmark.
-
-With both, one run of `port/tools/bench` with the two apps gives the medians of each. `port/tools/bench-check.ts <run.tsv> <app> <reference>` then fails where the port is behind the reference in that run. The `against` object of `port/budgets.json` holds a ratio per reference and metric for a difference that is a decision. Frame times need a second method, because the headless tests of the port do not run Zed: the same scroll input in both windows and a sample of the main thread of each.
+`bun port/tools/bench-check.ts <run.tsv> vsrustium zed` fails where the port is behind Zed in one run. The `against` object of `port/budgets.json` holds a ratio per reference and metric for a difference that is a decision. Frame times need a second method, because the headless tests of the port do not run Zed: the same scroll input in both windows and a sample of the main thread of each.
 
 ## Rules for hot paths
 
@@ -67,7 +64,7 @@ Each rule has a regression behind it. `port/notes.md` ("Benchmarks", "Scheduling
 Measure a release build. The debug profile builds the port's crates without optimization (`native/Cargo.toml`), so a debug build is much slower and points at the wrong places.
 
 - The whole app: `port/tools/bench`. Its header has the method. `port/results/benchmark.md` has the full command and how to read the numbers.
-- Frame times without a window: the ignored tests of [Budgets](#frame-times-measured-inside-tests), with `cargo test --release -p app -- --ignored <name> --nocapture`. They draw a real workbench without a GPU.
+- Frame times without a window: the ignored tests of [Budgets](#frame-times-measured-inside-tests), with `cargo gc test --release -p app -- --ignored <name> --nocapture`. They draw a real workbench without a GPU.
 - A benchmark of one GPUI path with Criterion: the skill in `.agents/skills/gpui-bench` has the rules. The main one: no `test-support` feature in a benchmark, or it measures test code.
 - Where the time goes: `sample <pid>` or Instruments (Time Profiler, `xctrace record --template 'Time Profiler'`) on the release app. For "who caused this draw", add `#[track_caller]` logging to `notify` for the run.
 - Startup phases: `Developer: Startup Performance` in the app shows the `code/...` marks of `app/src/perf.rs`.
@@ -79,9 +76,9 @@ The machine is shared, and its load changes a time by about 30%. Check the load 
 | Gate | Command | Fails when |
 |---|---|---|
 | Whole-app budgets | `port/tools/bench > run.tsv`, then `bun port/tools/bench-check.ts run.tsv` | A median is over its budget by more than its margin |
-| Typing | `cargo test --release -p app -- --ignored typing_latency_on_a_large_file --nocapture` | p95 per edit is 16 ms or more |
-| Scroll frames | `cargo test --release -p app -- --ignored scroll_frame_time --nocapture --test-threads=1` | A median or p95 is 8 ms or more |
-| Render counts | `cargo test -p app part_view` | A part draws that did not change |
+| Typing | `cargo gc test --release -p app -- --ignored typing_latency_on_a_large_file --nocapture` | p95 per edit is 16 ms or more |
+| Scroll frames | `cargo gc test --release -p app -- --ignored scroll_frame_time --nocapture --test-threads=1` | A median or p95 is 8 ms or more |
+| Render counts | `port/tools/cargo-test part_view` | A part draws that did not change |
 
 `port/tools/bench-check.ts` reads the output of `port/tools/bench` and `port/budgets.json`. It prints each metric with its limit and exits 1 on a failure. `port/tools/bench-check.test.ts` shows it red on a planted regression.
 
